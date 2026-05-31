@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="https://base44.com/logo_v2.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+    <link rel="manifest" href="/manifest.json" />
+    <title>ShahidGPT — Full Stack Overthinker</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script>
+      (function() {
+        var ua = navigator.userAgent || '';
+        var isInApp = /(Instagram|FBAN|FBAV|LinkedInApp|LinkedIn|Line\/|WhatsApp|Twitter|Snapchat|TikTok|Telegram|Pinterest|Reddit|MicroMessenger|DuckDuckGo|wv\)|; wv\)|Android.*Version\/[\d.]+.*Chrome\/[.0-9]* Mobile)/i.test(ua);
+        var isAndroid = /Android/i.test(ua);
+        var isIOS = /iPhone|iPad|iPod/i.test(ua);
+        var currentUrl = window.location.href;
+        var stripped = currentUrl.replace(/^https?:\/\//, '');
+
+        if (isInApp && isAndroid) {
+          // Android: intent:// opens Chrome directly
+          window.location.replace('intent://' + stripped + '#Intent;scheme=https;package=com.android.chrome;end');
+        } else if (isInApp && isIOS) {
+          // iOS: try to open in Safari
+          window.location.replace('x-web-search://https://' + stripped);
+          setTimeout(function() { window.open(currentUrl, '_blank'); }, 300);
+        }
+      })();
+    </script>
+    <script type="module" src="/src/main.jsx"></script>
+  </body>
+</html>
