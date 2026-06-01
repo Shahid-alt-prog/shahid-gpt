@@ -10,6 +10,28 @@ const GEMINI_API_KEY = import.meta.env.VITE_GEMINI_API_KEY || '';
 const MISTRAL_API_KEY = import.meta.env.VITE_MISTRAL_API_KEY || '';
 const OPENROUTER_API_KEY = import.meta.env.VITE_OPENROUTER_API_KEY || '';
 
+const fetchWithTimeout = async (url, options, timeoutMs = 6000) => {
+  const { signal, ...restOptions } = options;
+  const controller = new AbortController();
+  const id = setTimeout(() => controller.abort(), timeoutMs);
+  
+  if (signal) {
+    signal.addEventListener('abort', () => controller.abort());
+  }
+
+  try {
+    const response = await fetch(url, {
+      ...restOptions,
+      signal: controller.signal
+    });
+    clearTimeout(id);
+    return response;
+  } catch (error) {
+    clearTimeout(id);
+    throw error;
+  }
+};
+
 const LOCAL_FALLBACKS = [
   "Oh, look at you asking questions again. How adorable. Unfortunately, my brain is on a coffee break right now. Try again in 30 seconds.",
   "I would answer you, but even the server is tired of your procrastination. Let's both take a minute off.",
@@ -69,6 +91,7 @@ export default function ShahidGPT({ isOpen, onClose, initialMessage }) {
 
   const utteranceRef = useRef(null);
   const speechTimerRef = useRef(null);
+  const audioContextRef = useRef(null);
 
   // ... (rest of states)
   const sentInitialRef = useRef(false);
@@ -85,6 +108,31 @@ export default function ShahidGPT({ isOpen, onClose, initialMessage }) {
   const pendingSpeechRef = useRef('');
   const abortControllerRef = useRef(null);
   const isOpenRef = useRef(isOpen);
+
+  // Unlock AudioContext on user gesture (iOS/Android require this before any audio)
+  const unlockAudio = useCallback(() => {
+    try {
+      if (!audioContextRef.current) {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (AudioCtx) {
+          audioContextRef.current = new AudioCtx();
+        }
+      }
+      if (audioContextRef.current && audioContextRef.current.state === 'suspended') {
+        audioContextRef.current.resume();
+      }
+      // Also prime speechSynthesis
+      if ('speechSynthesis' in window) {
+        const primer = new SpeechSynthesisUtterance(' ');
+        primer.volume = 0;
+        primer.rate = 10;
+        window.speechSynthesis.cancel();
+        window.speechSynthesis.speak(primer);
+      }
+    } catch (e) {
+      console.warn('AudioContext unlock failed:', e);
+    }
+  }, []);
 
   // Prefetch voices early
   useEffect(() => {
@@ -283,6 +331,19 @@ export default function ShahidGPT({ isOpen, onClose, initialMessage }) {
     }
   }, []);
 
+  const tryGroqFallback = async (msgs, signal) => {
+    if (!GROQ_API_KEY) throw new Error('NO_GROQ_KEY');
+    const res = await fetchWithTimeout('https://api.groq.com/openai/v1/chat/completions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${GROQ_API_KEY}` },
+      signal,
+      body: JSON.stringify({ model: 'llama-3.3-70b-versatile', messages: msgs, temperature: 0.85, max_tokens: 600 }),
+    }, 6000);
+    if (!res.ok) throw new Error(`Groq ${res.status}`);
+    const data = await res.json();
+    return data.choices?.[0]?.message?.content || '';
+  };
+
   const tryGeminiFallback = async (msgs, signal) => {
     if (!GEMINI_API_KEY) throw new Error('NO_GEMINI_KEY');
     const contents = msgs.filter(m => m.role !== 'system').map(m => ({
@@ -293,25 +354,40 @@ export default function ShahidGPT({ isOpen, onClose, initialMessage }) {
     if (contents.length > 0 && contents[0].role === 'user') {
       contents[0].parts[0].text = `INSTRUCTIONS: ${systemPrompt}\n\nUSER MESSAGE: ${contents[0].parts[0].text}`;
     }
-    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${GEMINI_API_KEY}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      signal,
-      body: JSON.stringify({ contents }),
-    });
-    if (!res.ok) throw new Error(`Gemini ${res.status}`);
-    const data = await res.json();
-    return data.candidates?.[0]?.content?.parts?.[0]?.text || '';
+
+    const modelsToTry = ['gemini-3.5-flash', 'gemini-2.5-flash', 'gemini-2.0-flash'];
+    let lastError = null;
+
+    for (const model of modelsToTry) {
+      try {
+        const res = await fetchWithTimeout(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${GEMINI_API_KEY}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          signal,
+          body: JSON.stringify({ contents }),
+        }, 6000);
+        if (!res.ok) {
+          throw new Error(`Status ${res.status}`);
+        }
+        const data = await res.json();
+        const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
+        if (text) return text;
+      } catch (err) {
+        console.warn(`Gemini model ${model} failed, trying next...`, err);
+        lastError = err;
+      }
+    }
+    throw lastError || new Error('Gemini failed all models');
   };
 
   const tryMistralFallback = async (msgs, signal) => {
     if (!MISTRAL_API_KEY) throw new Error('NO_MISTRAL_KEY');
-    const res = await fetch('https://api.mistral.ai/v1/chat/completions', {
+    const res = await fetchWithTimeout('https://api.mistral.ai/v1/chat/completions', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${MISTRAL_API_KEY}` },
       signal,
       body: JSON.stringify({ model: 'mistral-small-latest', messages: msgs.map(m => ({ role: m.role, content: m.content })), temperature: 0.7 }),
-    });
+    }, 6000);
     if (!res.ok) throw new Error(`Mistral ${res.status}`);
     const data = await res.json();
     return data.choices?.[0]?.message?.content;
@@ -319,7 +395,7 @@ export default function ShahidGPT({ isOpen, onClose, initialMessage }) {
 
   const tryOpenRouterFallback = async (msgs, signal) => {
     if (!OPENROUTER_API_KEY) throw new Error('NO_OPENROUTER_KEY');
-    const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+    const res = await fetchWithTimeout('https://openrouter.ai/api/v1/chat/completions', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -329,7 +405,7 @@ export default function ShahidGPT({ isOpen, onClose, initialMessage }) {
       },
       signal,
       body: JSON.stringify({ model: 'google/gemma-2-9b-it:free', messages: msgs.map(m => ({ role: m.role, content: m.content })) }),
-    });
+    }, 6000);
     if (!res.ok) throw new Error(`OpenRouter ${res.status}`);
     const data = await res.json();
     return data.choices?.[0]?.message?.content;
@@ -345,27 +421,10 @@ export default function ShahidGPT({ isOpen, onClose, initialMessage }) {
     const requestController = new AbortController();
     abortControllerRef.current = requestController;
 
-    // Continuous Audio Context Strategy for Mobile:
-    // We speak a filler AND queue a silent utterance to keep the engine active.
-    if ('speechSynthesis' in window && voiceEnabled) {
-      try {
-        window.speechSynthesis.cancel(); // Clear any previous
-        
-        const fillers = ["Acha, ", "Dekho, ", "Listen, ", "Okay, ", "Hmm, "];
-        const initialFiller = fillers[Math.floor(Math.random() * fillers.length)];
-        const fillerUtterance = new SpeechSynthesisUtterance(initialFiller);
-        fillerUtterance.volume = 1.0;
-        fillerUtterance.rate = 1.0;
-        
-        // Queue a silent "bridge" to keep the context open during fetch
-        const bridgeUtterance = new SpeechSynthesisUtterance(" ");
-        bridgeUtterance.volume = 0.001; 
-        
-        window.speechSynthesis.speak(fillerUtterance);
-        window.speechSynthesis.speak(bridgeUtterance);
-      } catch (e) {
-        console.error("Immediate speech failed", e);
-      }
+    // Unlock audio context on every send (critical for mobile — must happen on user gesture)
+    unlockAudio();
+    if ('speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
     }
 
     setInput('');
@@ -407,22 +466,12 @@ export default function ShahidGPT({ isOpen, onClose, initialMessage }) {
 
     try {
       let raw = null;
-
-      // 1. Groq
-      try {
-        const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${GROQ_API_KEY}` },
-          signal: requestController.signal,
-          body: JSON.stringify({ model: 'llama-3.3-70b-versatile', messages: apiMsgs, temperature: 0.85, max_tokens: 600 }),
-        });
-        if (res.ok) raw = (await res.json()).choices?.[0]?.message?.content;
-      } catch {}
-
-      // 2. Mistral
-      if (!raw) try { raw = await tryMistralFallback(apiMsgs, requestController.signal); } catch {}
-      // 3. Gemini
+      // 1. Groq (primary)
+      try { raw = await tryGroqFallback(apiMsgs, requestController.signal); } catch {}
+      // 2. Gemini
       if (!raw) try { raw = await tryGeminiFallback(apiMsgs, requestController.signal); } catch {}
+      // 3. Mistral
+      if (!raw) try { raw = await tryMistralFallback(apiMsgs, requestController.signal); } catch {}
       // 4. OpenRouter
       if (!raw) try { raw = await tryOpenRouterFallback(apiMsgs, requestController.signal); } catch {}
 
@@ -457,7 +506,7 @@ export default function ShahidGPT({ isOpen, onClose, initialMessage }) {
         setIsLoading(false);
       }
     }
-  }, [input, isLoading, messages, attachedFile, speakText, stopSpeaking, nextMessageId]);
+  }, [input, isLoading, messages, attachedFile, speakText, stopSpeaking, nextMessageId, unlockAudio]);
 
   // Speech Recognition initialization
   useEffect(() => {
@@ -498,19 +547,12 @@ export default function ShahidGPT({ isOpen, onClose, initialMessage }) {
       e.stopPropagation();
       e.preventDefault();
     }
+    // Unlock audio on every user gesture (critical for mobile)
+    unlockAudio();
+
     if (!recognitionRef.current) {
       alert("Speech recognition is not supported in this browser. Please try Chrome or Safari.");
       return;
-    }
-
-    // Prime speech synthesis on user click!
-    if ('speechSynthesis' in window && voiceEnabled) {
-      try {
-        const dummy = new SpeechSynthesisUtterance(' ');
-        dummy.volume = 0.1;
-        dummy.rate = 1;
-        window.speechSynthesis.speak(dummy);
-      } catch (err) {}
     }
 
     if (isRecording) {
@@ -732,21 +774,13 @@ export default function ShahidGPT({ isOpen, onClose, initialMessage }) {
             <button 
               type="button"
               onClick={() => {
+                unlockAudio();
                 if (voiceEnabled) {
                   pauseSpeaking();
                   setVoiceEnabled(false);
                 } else {
-                  const hadPausedSpeech = speechPausedRef.current;
                   setVoiceEnabled(true);
                   resumeSpeaking();
-                  if ('speechSynthesis' in window && !hadPausedSpeech) {
-                    try {
-                      const dummy = new SpeechSynthesisUtterance(' ');
-                      dummy.volume = 0.1;
-                      dummy.rate = 1;
-                      window.speechSynthesis.speak(dummy);
-                    } catch (e) {}
-                  }
                 }
               }}
               className="text-slate-400 hover:text-white hover:bg-white/5 w-8 h-8 rounded-full flex items-center justify-center transition-colors"
@@ -770,7 +804,7 @@ export default function ShahidGPT({ isOpen, onClose, initialMessage }) {
         {/* Chat Messages scroll area (pt-20 clears the absolute header + top line) */}
         <div 
           ref={scrollContainerRef}
-          className="flex-grow overflow-y-auto px-6 pt-20 pb-6 relative z-10 scrollbar-thin flex flex-col"
+          className="flex-grow overflow-y-auto px-6 pt-20 pb-6 relative z-10 no-scrollbar flex flex-col"
         >
           {messages.length === 0 ? (
             <div className="flex flex-col justify-center items-center flex-grow py-8 text-center">

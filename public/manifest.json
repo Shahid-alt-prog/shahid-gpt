@@ -5,10 +5,10 @@
   "start_url": "/",
   "display": "standalone",
   "background_color": "#030712",
-  "theme_color": "#00f2ff",
+  "theme_color": "#06b6d4",
   "icons": [
     {
-      "src": "https://base44.com/logo_v2.svg",
+      "src": "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect x='5' y='5' width='22' height='22' rx='6' fill='%230b0b0c' stroke='%2306b6d4' stroke-width='1.5'/><ellipse cx='11' cy='14' rx='3' ry='3' fill='%2306b6d4'/><ellipse cx='21' cy='14' rx='3' ry='3' fill='%2306b6d4'/><path d='M10 21 Q16 25 22 21' stroke='%2306b6d4' stroke-width='1.5' fill='none' stroke-linecap='round'/></svg>",
       "sizes": "any",
       "type": "image/svg+xml"
     }

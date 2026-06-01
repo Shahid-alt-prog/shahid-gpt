@@ -80,12 +80,12 @@ export default function Home() {
       setLoadPercent(prev => {
         if (prev >= 100) {
           clearInterval(interval);
-          finishTimeout = setTimeout(() => setIsLoadingScreen(false), 700);
+          finishTimeout = setTimeout(() => setIsLoadingScreen(false), 450);
           return 100;
         }
 
-        // Slower, natural increments (1% to 4% per tick)
-        const step = Math.floor(Math.random() * 4) + 1;
+        // Snappy, clean increments (2% to 6% per tick)
+        const step = Math.floor(Math.random() * 5) + 2;
         const current = prev + step > 100 ? 100 : prev + step;
 
         if (current < 20) {
@@ -93,16 +93,16 @@ export default function Home() {
         } else if (current < 45) {
           setLoadingMsg('Downloading brain cells from Google databases...');
         } else if (current < 70) {
-          setLoadingMsg('Brewing Karak Chai for background processing...');
+          setLoadingMsg('Brewing Karak Chai...');
         } else if (current < 90) {
-          setLoadingMsg('Evading rishta inquiries from aunties...');
+          setLoadingMsg('Evading rishta inquiries...');
         } else {
-          setLoadingMsg('Finalizing emotional damage levels...');
+          setLoadingMsg('Finalizing emotional damage...');
         }
 
         return current;
       });
-    }, 140);
+    }, 45); // Snappier loading time (~1.2 seconds)
     return () => {
       clearInterval(interval);
       clearTimeout(finishTimeout);
@@ -133,66 +133,120 @@ export default function Home() {
         {isLoadingScreen && (
           <motion.div
             initial={{ opacity: 1 }}
-            exit={{ opacity: 0, scale: 1.05 }}
-            transition={{ duration: 0.6, ease: [0.76, 0, 0.24, 1] }}
-            className="fixed inset-0 z-[999999] flex flex-col items-center justify-center bg-[#040810] px-6 select-none"
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.5, ease: 'easeInOut' }}
+            className="fixed inset-0 z-[999999] flex flex-col items-center justify-center select-none overflow-hidden"
+            style={{ background: '#090b0f' }}
           >
-            {/* Soft backdrop glow spots */}
-            <div className="absolute top-1/4 left-1/4 w-[60%] h-[60%] rounded-full bg-cyan-500/10 blur-[150px] pointer-events-none" />
-            <div className="absolute bottom-1/4 right-1/4 w-[60%] h-[60%] rounded-full bg-violet-500/10 blur-[150px] pointer-events-none" />
+            {/* Simple Centered Content */}
+            <div className="relative flex flex-col items-center w-full max-w-[280px] px-4 text-center">
+              
+              {/* Core — Nano Banana Robot */}
+              <div className="relative w-20 h-20 mb-6 flex items-center justify-center rounded-full"
+                style={{ 
+                  background: 'radial-gradient(circle, rgba(251,191,36,0.1) 0%, transparent 70%)',
+                  border: '1px solid rgba(251,191,36,0.15)'
+                }}
+              >
+                {/* Pulsing ring */}
+                <div className="absolute inset-0 rounded-full border border-amber-500/10 animate-ping opacity-30" style={{ animationDuration: '3s' }} />
 
-            {/* Glowing Panel */}
-            <div className="robot-panel max-w-sm w-full p-8 flex flex-col items-center text-center relative border border-white/[0.08] shadow-[0_24px_80px_rgba(0,0,0,0.8)]">
-              {/* Premium Dual-Ring Buffering Logo */}
-              <div className="relative w-16 h-16 mb-6">
-                {/* Outer spinning ring */}
-                <motion.div
-                  animate={{ rotate: 360 }}
-                  transition={{ repeat: Infinity, duration: 1.2, ease: "linear" }}
-                  className="w-full h-full rounded-full border-4 border-cyan-500/10 border-t-cyan-400 shadow-[0_0_15px_rgba(6,182,212,0.3)]"
-                />
-                {/* Inner opposite spinning ring */}
-                <motion.div
-                  animate={{ rotate: -360 }}
-                  transition={{ repeat: Infinity, duration: 1.8, ease: "linear" }}
-                  className="absolute inset-2 rounded-full border-4 border-violet-500/10 border-t-violet-400 shadow-[0_0_15px_rgba(139,92,246,0.3)]"
-                />
-                {/* Center buffer icon (pulsating) */}
-                <motion.div 
-                  animate={{ opacity: [0.4, 1, 0.4] }}
-                  transition={{ repeat: Infinity, duration: 1.5, ease: "easeInOut" }}
-                  className="absolute inset-0 flex items-center justify-center text-xl"
-                >
-                  ⏳
-                </motion.div>
+                <svg width="64" height="64" viewBox="0 0 52 56" fill="none" xmlns="http://www.w3.org/2000/svg">
+                  <defs>
+                    <filter id="cyanGlow">
+                      <feGaussianBlur stdDeviation="1.5" result="blur" />
+                      <feMerge>
+                        <feMergeNode in="blur" />
+                        <feMergeNode in="SourceGraphic" />
+                      </feMerge>
+                    </filter>
+                    <clipPath id="visorClipSimple">
+                      <rect x="11" y="20" width="30" height="16" rx="6" />
+                    </clipPath>
+                  </defs>
+
+                  {/* Antenna stem */}
+                  <line x1="26" y1="12" x2="26" y2="5" stroke="#22d3ee" strokeWidth="1.5" strokeLinecap="round" />
+                  
+                  {/* Antenna glowing tip */}
+                  <motion.circle
+                    cx="26"
+                    cy="4"
+                    r="3.5"
+                    fill="#22d3ee"
+                    filter="url(#cyanGlow)"
+                    animate={{ scale: [1, 1.25, 1], opacity: [0.8, 1, 0.8] }}
+                    transition={{ repeat: Infinity, duration: 2, ease: 'easeInOut' }}
+                  />
+
+                  {/* Ear pods */}
+                  <rect x="2" y="24" width="4.5" height="10" rx="2.25" fill="#070a13" stroke="#22d3ee" strokeWidth="1.2" />
+                  <rect x="45.5" y="24" width="4.5" height="10" rx="2.25" fill="#070a13" stroke="#22d3ee" strokeWidth="1.2" />
+
+                  {/* Rounded square head outline */}
+                  <rect x="6" y="12" width="40" height="38" rx="14" fill="#070a13" stroke="#22d3ee" strokeWidth="1.5" />
+
+                  {/* Dark Visor panel */}
+                  <rect x="11" y="20" width="30" height="16" rx="6" fill="#02040a" stroke="#22d3ee" strokeWidth="1" strokeOpacity="0.4" />
+
+                  {/* Eye content clipped to visor */}
+                  <g clipPath="url(#visorClipSimple)">
+                    <motion.g
+                      animate={{ x: [-2.5, 2.5, -2.5] }}
+                      transition={{
+                        duration: 3,
+                        repeat: Infinity,
+                        ease: 'easeInOut',
+                      }}
+                    >
+                      {/* Left Eye (Curved happy arc) */}
+                      <path d="M 15.5 28 Q 18.5 24 21.5 28" stroke="#22d3ee" strokeWidth="1.5" strokeLinecap="round" fill="none" filter="url(#cyanGlow)" />
+                      
+                      {/* Right Eye (Curved happy arc) */}
+                      <path d="M 30.5 28 Q 33.5 24 36.5 28" stroke="#22d3ee" strokeWidth="1.5" strokeLinecap="round" fill="none" filter="url(#cyanGlow)" />
+                    </motion.g>
+
+                    {/* Glowing Green Cheeks */}
+                    <circle cx="14" cy="31.5" r="2.2" fill="#10b981" opacity="0.4" />
+                    <circle cx="38" cy="31.5" r="2.2" fill="#10b981" opacity="0.4" />
+                  </g>
+
+                  {/* Glowing Smile arc below visor */}
+                  <path d="M 17 41 Q 26 47 35 41" stroke="#22d3ee" strokeWidth="1.6" fill="none" strokeLinecap="round" filter="url(#cyanGlow)" />
+
+                  {/* Bottom corner rivets */}
+                  <circle cx="13" cy="45.5" r="1" stroke="#22d3ee" strokeWidth="0.8" strokeOpacity="0.5" fill="none" />
+                  <circle cx="39" cy="45.5" r="1" stroke="#22d3ee" strokeWidth="0.8" strokeOpacity="0.5" fill="none" />
+                </svg>
               </div>
 
-              {/* Percentage */}
-              <h2 className="text-4xl font-bold font-mono tracking-tight text-white mb-1">
-                {loadPercent}%
-              </h2>
+              {/* Title */}
+              <h1 className="text-xl font-bold tracking-wider font-space mb-1 text-slate-100">
+                ShahidGPT
+              </h1>
               
-              {/* Loading subtext */}
-              <p className="text-xs uppercase tracking-[0.25em] text-cyan-400 font-mono mb-6 animate-pulse">
-                Loading...
-              </p>
+              {/* Progress Text */}
+              <div className="text-[10px] font-mono tracking-widest text-slate-500 uppercase mb-3">
+                {loadPercent}%
+              </div>
 
-              {/* Progress track */}
-              <div className="w-full h-1.5 bg-slate-900 rounded-full overflow-hidden border border-white/[0.04] mb-5">
+              {/* Simple progress bar */}
+              <div className="w-full h-1 bg-white/5 rounded-full overflow-hidden mb-4">
                 <div 
-                  className="h-full rounded-full bg-gradient-to-r from-cyan-500 via-violet-500 to-emerald-500 shadow-[0_0_10px_rgba(6,182,212,0.6)] transition-all duration-70 ease-out" 
+                  className="h-full bg-gradient-to-r from-amber-500 via-violet-500 to-emerald-500 transition-all duration-150"
                   style={{ width: `${loadPercent}%` }}
                 />
               </div>
 
-              {/* Sarcastic Connecting Message */}
-              <p className="text-xs font-mono text-slate-400 min-h-[36px] flex items-center justify-center px-2 leading-relaxed">
+              {/* Message */}
+              <p className="text-[10px] font-mono text-slate-400 h-6 leading-relaxed">
                 {loadingMsg}
               </p>
             </div>
           </motion.div>
         )}
       </AnimatePresence>
+
 
       {/* Cinematic canvas video background */}
       <VideoBackground />
